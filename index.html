@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FoodCost Pro</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+  body { font-size: 14px; }
+  .nav-tabs .nav-link { font-weight: 600; }
+  .cost-high { color: #dc3545; font-weight: 700; }
+  .cost-ok { color: #198754; }
+  .section-title { font-size: 1.1rem; font-weight: 700; border-bottom: 2px solid #0d6efd; padding-bottom: 4px; margin-bottom: 12px; }
+  .table th { background: #f8f9fa; font-size: 13px; }
+  .badge-ing { background: #0d6efd; }
+  .badge-prep { background: #6f42c1; }
+  .match-good { background: #d1e7dd; }
+  .match-warn { background: #fff3cd; }
+  .match-none { background: #f8d7da; }
+  .recipe-result td { vertical-align: middle; }
+  .catalog-score { font-size: 11px; color: #888; }
+  .ing-card .match-item-row { cursor: pointer; transition: background .1s; }
+  .ing-card .match-item-row:hover { background: #f0f4ff; }
+  .ing-card .match-item-row.selected-row { background: #d1e7dd; }
+  .ing-card .match-item-row input[type="radio"] { cursor: pointer; }
+
+  /* ─── TUTORIAL ─── */
+  .tut-step-dot { width: 10px; height: 10px; border-radius: 50%; background: #dee2e6; transition: background .2s; }
+  .tut-step-dot.active { background: #0d6efd; }
+  .tut-step-dot.done { background: #198754; }
+  .tut-icon-box { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; margin: 0 auto 12px; background: #e7f0ff; }
+  .tut-example { background: #f8f9fa; border-left: 3px solid #0d6efd; padding: 10px 12px; border-radius: 0 6px 6px 0; font-family: monospace; font-size: 13px; }
+  .tut-tip { background: #fff3cd; border-radius: 6px; padding: 8px 12px; font-size: 13px; }
+  .tut-badge-row span { font-size: 12px; padding: 2px 8px; border-radius: 99px; margin-right: 6px; }
+
+  /* ─── MOBILE RESPONSIVE ─── */
+  @media (max-width: 767px) {
+    body { font-size: 13px; }
+    .container-fluid { padding-left: 10px; padding-right: 10px; }
+    h4.mb-0 { font-size: .95rem; }
+    /* 탭: 가로 스크롤 */
+    #mainTab { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 1px; }
+    #mainTab::-webkit-scrollbar { display: none; }
+    #mainTab .nav-link { white-space: nowrap; font-size: 12px; padding: .4rem .65rem; }
+    /* 카드 */
+    .card-body { padding: .65rem .75rem; }
+    .section-title { font-size: .9rem; margin-bottom: 8px; }
+    /* 테이블 폰트 */
+    .table th, .table td { font-size: 12px; padding: .3rem .4rem; }
+    /* 터치 타겟 개선 */
+    .table .btn { padding: 5px 10px !important; font-size: 12px !important; min-height: 30px; }
+    /* 레시피 textarea 높이 줄이기 */
+    #recipeInput { height: 130px; }
+    /* 레시피 합계바: 하단 고정 */
+    #recipeTotalBar { position: sticky; bottom: 0; border-radius: 0 !important; margin: 8px -10px -10px; padding: 10px !important; }
+    /* 재료 카드 매칭 리스트 높이 */
+    [id^="match_list_"] { max-height: 220px; }
+    /* 폼 레이블 숨기기 (label은 placeholder로 대체) */
+    .ing-card input[type="text"] { font-size: 13px; }
+  }
+</style>
+</head>
+<body class="bg-light">
+
+<div class="container-fluid py-2 py-md-3">
+  <div class="d-flex align-items-center mb-2">
+    <h4 class="mb-0 me-2">🍽️ FoodCost Pro</h4>
+    <small class="text-muted d-none d-sm-inline me-auto">외식업 원가 계산기</small>
+    <button class="btn btn-outline-primary btn-sm ms-auto" onclick="openTutorial()">📖 메뉴 만들기 가이드</button>
+  </div>
+
+  <ul class="nav nav-tabs mb-3" id="mainTab">
+    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#dashboard">대시보드</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#ingredients">식자재</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#preps">프렙(반제품)</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#menus">메뉴</a></li>
+    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#recipe">레시피 계산기</a></li>
+    <li class="nav-item ms-auto"><a class="nav-link text-secondary" data-bs-toggle="tab" href="#catalog">📦 자재DB</a></li>
+  </ul>
+
+  <div class="tab-content">
+
+    <!-- ══════════════════ 대시보드 ══════════════════ -->
+    <div class="tab-pane fade show active" id="dashboard">
+      <div class="card">
+        <div class="card-body">
+          <div class="section-title">메뉴별 원가율 현황</div>
+          <div class="table-responsive">
+          <table class="table table-sm table-hover" id="dashTable">
+            <thead>
+              <tr>
+                <th>메뉴명</th><th>카테고리</th>
+                <th class="text-end">판매가</th>
+                <th class="text-end">원가</th>
+                <th class="text-end">원가율</th>
+                <th class="text-end">이익</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════ 식자재 ══════════════════ -->
+    <div class="tab-pane fade" id="ingredients">
+      <div class="row g-3">
+        <div class="col-md-8">
+          <div class="card">
+            <div class="card-body">
+              <div class="section-title">식자재 목록</div>
+              <div class="table-responsive">
+              <table class="table table-sm table-hover" id="ingTable">
+                <thead>
+                  <tr>
+                    <th>이름</th>
+                    <th class="text-end">구매량</th>
+                    <th class="text-end">매입가</th>
+                    <th>VAT</th>
+                    <th class="text-end">단위당 원가</th>
+                    <th>공급업체</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card">
+            <div class="card-body">
+              <div class="section-title">식자재 등록</div>
+              <form id="ingForm">
+                <div class="mb-2">
+                  <label class="form-label">이름 *</label>
+                  <input type="text" class="form-control form-control-sm" id="ing_name" required>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label">단위 *</label>
+                  <select class="form-select form-select-sm" id="ing_unit">
+                    <option>g</option><option>kg</option>
+                    <option>ml</option><option>L</option>
+                    <option>EA</option><option>인분</option>
+                  </select>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label">구매 수량 *</label>
+                  <input type="number" class="form-control form-control-sm" id="ing_qty" min="0.001" step="any" required>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label">매입가 (원) *</label>
+                  <input type="number" class="form-control form-control-sm" id="ing_price" min="0" step="any" required>
+                </div>
+                <div class="mb-2 form-check">
+                  <input type="checkbox" class="form-check-input" id="ing_vat" checked>
+                  <label class="form-check-label">VAT 포함</label>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">공급업체</label>
+                  <input type="text" class="form-control form-control-sm" id="ing_supplier">
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm w-100">등록</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════ 프렙 ══════════════════ -->
+    <div class="tab-pane fade" id="preps">
+      <div class="row g-3">
+        <div class="col-md-7">
+          <div class="card">
+            <div class="card-body">
+              <div class="section-title">프렙 목록</div>
+              <div class="table-responsive">
+              <table class="table table-sm table-hover" id="prepTable">
+                <thead>
+                  <tr>
+                    <th>이름</th>
+                    <th class="text-end">산출량</th>
+                    <th class="text-center">보관</th>
+                    <th class="text-end">재료원가</th>
+                    <th class="text-end">단위당 원가</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-5">
+          <div class="card">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="section-title mb-0" id="prepFormTitle">프렙 등록</div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="prepFormResetBtn" style="display:none" onclick="resetPrepForm()">✕ 새 등록</button>
+              </div>
+              <form id="prepForm">
+                <input type="hidden" id="prep_edit_id" value="">
+                <!-- 기본 정보 -->
+                <div class="mb-2">
+                  <input type="text" class="form-control form-control-sm" id="prep_name" placeholder="프렙명 *" required>
+                </div>
+                <div class="mb-3">
+                  <textarea class="form-control form-control-sm" id="prep_desc" rows="2" placeholder="설명 (선택)"></textarea>
+                </div>
+                <!-- 식자재 구성 -->
+                <div class="small fw-bold text-muted mb-1 border-top pt-2">📦 식자재 구성</div>
+                <div id="tempPrepIngList" class="mb-2" style="min-height:38px;max-height:160px;overflow-y:auto;border:1px solid #dee2e6;border-radius:4px">
+                  <div class="text-muted text-center small py-2">식자재를 아래에서 추가하세요</div>
+                </div>
+                <div class="row g-1 mb-1">
+                  <div class="col-12 position-relative">
+                    <input type="text" class="form-control form-control-sm" id="pi_ing_search" placeholder="🔍 식자재 검색..." autocomplete="off">
+                    <div id="pi_ing_dropdown" class="position-absolute bg-white border rounded shadow-sm w-100" style="top:100%;left:0;z-index:300;max-height:200px;overflow-y:auto;display:none"></div>
+                    <input type="hidden" id="pi_ing_id">
+                    <input type="hidden" id="pi_ing_unit_val">
+                  </div>
+                </div>
+                <div class="row g-1 mb-3">
+                  <div class="col-5">
+                    <input type="number" class="form-control form-control-sm" id="pi_amount" placeholder="투입량" min="0.001" step="any">
+                  </div>
+                  <div class="col-3">
+                    <span class="form-control form-control-sm bg-light text-center text-muted d-flex align-items-center justify-content-center" id="pi_unit_label" style="height:31px">단위</span>
+                  </div>
+                  <div class="col-4">
+                    <button type="button" class="btn btn-sm btn-outline-primary w-100" onclick="addTempPrepIng()">+ 추가</button>
+                  </div>
+                </div>
+                <!-- 산출량 계산 -->
+                <div class="small fw-bold text-muted mb-2 border-top pt-2">⚖️ 산출량 계산</div>
+                <div class="mb-2">
+                  <div class="btn-group w-100 btn-group-sm" role="group">
+                    <input type="radio" class="btn-check" name="calc_type" id="ct_ratio" value="ratio" checked>
+                    <label class="btn btn-outline-secondary" for="ct_ratio">비율로 입력 (%)</label>
+                    <input type="radio" class="btn-check" name="calc_type" id="ct_weight" value="weight">
+                    <label class="btn btn-outline-secondary" for="ct_weight">중량 직접 입력</label>
+                  </div>
+                </div>
+                <div id="calc_ratio_panel" class="mb-3">
+                  <div class="row g-1 align-items-center">
+                    <div class="col-4">
+                      <div class="input-group input-group-sm">
+                        <input type="number" class="form-control" id="prep_yield" value="100" min="0.1" max="999" step="any">
+                        <span class="input-group-text">%</span>
+                      </div>
+                    </div>
+                    <div class="col-3">
+                      <select class="form-select form-select-sm" id="prep_ratio_unit">
+                        <option>g</option><option>kg</option>
+                        <option>ml</option><option>L</option>
+                        <option>EA</option><option>인분</option>
+                      </select>
+                    </div>
+                    <div class="col-5">
+                      <div class="small" id="calc_ratio_result">→ 산출량: -</div>
+                    </div>
+                  </div>
+                </div>
+                <div id="calc_weight_panel" class="mb-3" style="display:none">
+                  <div class="row g-1">
+                    <div class="col-7">
+                      <input type="number" class="form-control form-control-sm" id="prep_output_qty" placeholder="산출량 *" min="0.001" step="any">
+                    </div>
+                    <div class="col-5">
+                      <select class="form-select form-select-sm" id="prep_output_unit">
+                        <option>g</option><option>kg</option>
+                        <option>ml</option><option>L</option>
+                        <option>EA</option><option>인분</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <!-- 추가 정보 -->
+                <div class="small fw-bold text-muted mb-2 border-top pt-2">ℹ️ 추가 정보</div>
+                <div class="mb-2">
+                  <select class="form-select form-select-sm" id="prep_type">
+                    <option value="">프렙 유형 선택</option>
+                    <option>소스/양념</option>
+                    <option>전처리</option>
+                    <option>반조리</option>
+                    <option>육가공</option>
+                    <option>채소/과일</option>
+                    <option>기타</option>
+                  </select>
+                </div>
+                <div class="row g-2 mb-3">
+                  <div class="col-6">
+                    <div class="input-group input-group-sm">
+                      <input type="number" class="form-control" id="prep_shelf_life" placeholder="상미기한" min="1" max="999" step="1">
+                      <span class="input-group-text">일</span>
+                    </div>
+                  </div>
+                  <div class="col-6">
+                    <select class="form-select form-select-sm" id="prep_storage">
+                      <option value="">보관방법</option>
+                      <option>실온</option>
+                      <option>냉장</option>
+                      <option>냉동</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-sm w-100" id="prepSubmitBtn" style="background:#6f42c1;color:#fff">등록</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════ 메뉴 ══════════════════ -->
+    <div class="tab-pane fade" id="menus">
+      <div class="row g-3">
+        <div class="col-md-8">
+          <div class="card">
+            <div class="card-body">
+              <div class="section-title">메뉴 목록</div>
+              <div class="table-responsive">
+              <table class="table table-sm table-hover" id="menuTable">
+                <thead>
+                  <tr>
+                    <th>메뉴명</th><th>카테고리</th>
+                    <th class="text-end">판매가</th>
+                    <th class="text-end">원가</th>
+                    <th class="text-end">원가율</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card mb-3">
+            <div class="card-body">
+              <div class="section-title">메뉴 등록</div>
+              <form id="menuForm">
+                <div class="mb-2">
+                  <label class="form-label">메뉴명 *</label>
+                  <input type="text" class="form-control form-control-sm" id="menu_name" required>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label">카테고리</label>
+                  <input type="text" class="form-control form-control-sm" id="menu_category" placeholder="예: 메인, 사이드...">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label">판매가 (원) *</label>
+                  <input type="number" class="form-control form-control-sm" id="menu_price" min="0" step="any" required>
+                </div>
+                <button type="submit" class="btn btn-success btn-sm w-100">등록</button>
+              </form>
+            </div>
+          </div>
+          <!-- 구성 추가 (메뉴 선택 후) -->
+          <div class="card" id="menuCompPanel" style="display:none">
+            <div class="card-body">
+              <div class="section-title" id="menuCompTitle">원가 구성</div>
+              <table class="table table-sm" id="menuCompTable">
+                <thead><tr><th>항목</th><th>유형</th><th class="text-end">사용량</th><th class="text-end">원가</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <div class="mt-2 p-2 bg-light rounded small" id="menuCostSummary"></div>
+              <form id="menuCompForm" class="mt-2">
+                <div class="mb-2">
+                  <select class="form-select form-select-sm" id="mc_type">
+                    <option value="ingredient">식자재</option>
+                    <option value="prep">프렙</option>
+                  </select>
+                </div>
+                <div class="row g-2">
+                  <div class="col-7">
+                    <select class="form-select form-select-sm" id="mc_comp_id"></select>
+                  </div>
+                  <div class="col-3">
+                    <input type="number" class="form-control form-control-sm" id="mc_amount" placeholder="양" min="0.001" step="any" required>
+                  </div>
+                  <div class="col-2">
+                    <button type="submit" class="btn btn-sm btn-outline-success w-100">+</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════ 레시피 계산기 ══════════════════ -->
+    <div class="tab-pane fade" id="recipe">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <div class="card">
+            <div class="card-body">
+              <div class="section-title">레시피 입력</div>
+              <div class="mb-2 small text-muted">한 줄에 재료 하나씩. 형식 자유 (아래 예시 참고)</div>
+              <textarea class="form-control form-control-sm font-monospace" id="recipeInput" rows="12"
+                placeholder="예시:
+150g 돼지고기 목살
+50g 양파
+12.5g 대파
+11.3g 고추장
+7.5g 간장
+5g 고춧가루
+6.3g 설탕
+3.8g 다진 마늘
+0.8g 생강가루
+3.8g 참기름
+7.5g 식용유
+0.3g 후추
+5g 청양고추"></textarea>
+              <div class="mt-2 mb-1">
+                <input type="text" class="form-control form-control-sm" id="recipeMenuName" placeholder="메뉴명 *">
+              </div>
+              <div class="row g-2 mb-1">
+                <div class="col-6">
+                  <input type="text" class="form-control form-control-sm" id="recipeCategory" placeholder="카테고리 (선택)">
+                </div>
+                <div class="col-6">
+                  <input type="number" class="form-control form-control-sm" id="recipeSellingPrice" placeholder="판매가 (원)">
+                </div>
+              </div>
+              <button class="btn btn-primary btn-sm w-100 mt-2" id="recipeCalcBtn">🔍 원가 계산</button>
+              <div id="recipeError" class="text-danger small mt-1"></div>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-8">
+          <div class="card">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="section-title mb-0">원가 분석 결과</div>
+                <div id="recipeSummary" class="small fw-bold"></div>
+              </div>
+              <div id="recipeCatalogWarn" class="alert alert-warning py-2 small" style="display:none">
+                ⚠️ 자재DB가 없습니다. <a href="#" onclick="document.querySelector('[href=\'#catalog\']').click();return false;">자재DB 탭</a>에서 CSV를 먼저 불러오세요.
+              </div>
+              <div id="recipeIngCards"></div>
+              <div id="recipeTotalBar" class="mt-2 p-2 bg-dark text-white rounded small" style="display:none">
+                <div class="d-flex align-items-center">
+                  <div class="flex-grow-1">합계 원가: <span id="recipeTotalCost" class="fw-bold fs-6"></span><span id="recipeCostRate" class="ms-2"></span></div>
+                  <button class="btn btn-success btn-sm ms-3" id="recipeSaveBtn" onclick="saveRecipeAsMenu()">💾 메뉴 저장</button>
+                </div>
+              </div>
+              <div id="recipeSaveMsg" class="mt-1 small" style="display:none"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════ 자재DB ══════════════════ -->
+    <div class="tab-pane fade" id="catalog">
+      <div class="card">
+        <div class="card-body">
+          <div class="section-title">자재 DB 관리</div>
+          <div class="row g-3 align-items-start">
+            <div class="col-md-5">
+              <div class="mb-2 small">푸드로직에서 크롤링한 CSV 파일을 불러옵니다.</div>
+              <input type="file" class="form-control form-control-sm" id="catalogFile" accept=".csv">
+              <button class="btn btn-primary btn-sm mt-2" id="catalogImportBtn">CSV 불러오기</button>
+              <div id="catalogStatus" class="small mt-2 text-muted"></div>
+            </div>
+            <div class="col-md-7">
+              <div class="small fw-bold mb-1">로드된 자재 DB: <span id="catalogCount">0</span>개</div>
+              <div class="small text-muted mb-2">레시피 계산기에서 자동 매칭에 사용됩니다.</div>
+              <div class="mb-2">
+                <input type="text" class="form-control form-control-sm" id="catalogSearch" placeholder="자재명 검색...">
+              </div>
+              <table class="table table-sm" id="catalogTable" style="max-height:400px;overflow-y:auto;overflow-x:auto;display:block">
+                <thead style="position:sticky;top:0"><tr><th>자재명</th><th>구매단위</th><th>면/과세</th><th class="text-end">공급가</th></tr></thead>
+                <tbody id="catalogTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tab-content -->
+</div>
+
+<!-- 가격수정 모달 -->
+<div class="modal fade" id="priceModal" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header py-2"><h6 class="modal-title">가격 수정</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <input type="hidden" id="pm_ing_id">
+        <div class="mb-2"><label class="form-label small">구매 수량</label><input type="number" class="form-control form-control-sm" id="pm_qty" step="any"></div>
+        <div class="mb-2"><label class="form-label small">매입가 (원)</label><input type="number" class="form-control form-control-sm" id="pm_price" step="any"></div>
+        <div class="small text-muted mt-2" id="pm_history"></div>
+      </div>
+      <div class="modal-footer py-2">
+        <button class="btn btn-sm btn-primary" id="pm_save">저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 튜토리얼 모달 -->
+<div class="modal fade" id="tutorialModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2" style="background:#0d6efd">
+        <h6 class="modal-title text-white">📖 메뉴 만들기 가이드</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <!-- 진행 표시 -->
+      <div class="bg-light px-3 py-2 d-flex align-items-center border-bottom gap-2">
+        <div id="tutDots" class="d-flex gap-2"></div>
+        <small class="text-muted ms-auto" id="tutStepLabel"></small>
+      </div>
+      <!-- 스텝 내용 -->
+      <div class="modal-body p-4" id="tutContent"></div>
+      <div class="modal-footer py-2 justify-content-between">
+        <button class="btn btn-outline-secondary btn-sm" id="tutPrevBtn" onclick="tutNav(-1)">← 이전</button>
+        <button class="btn btn-primary btn-sm" id="tutNextBtn" onclick="tutNav(1)">다음 →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="catalog_data.js"></script>
+<script>
+// ══════════════════════════════════════════════════
+//  STORAGE LAYER
+// ══════════════════════════════════════════════════
+const KEYS = ['ingredients','preps','prep_ingredients','menus','menu_components','price_history'];
+const DB = {};
+const IDS = {};
+
+function loadAll() {
+  KEYS.forEach(k => {
+    DB[k] = JSON.parse(localStorage.getItem('fc_' + k) || '[]');
+  });
+  const raw = JSON.parse(localStorage.getItem('fc_ids') || '{}');
+  KEYS.forEach(k => IDS[k] = raw[k] || 1);
+}
+
+function saveAll() {
+  KEYS.forEach(k => localStorage.setItem('fc_' + k, JSON.stringify(DB[k])));
+  localStorage.setItem('fc_ids', JSON.stringify(IDS));
+}
+
+function nextId(tbl) {
+  return IDS[tbl]++;
+}
+
+function now() {
+  return new Date().toLocaleString('ko-KR');
+}
+
+// ══════════════════════════════════════════════════
+//  BUSINESS LOGIC (port of db.py)
+// ══════════════════════════════════════════════════
+const UNIT_BASE = {
+  'g':   ['g',   1],
+  'kg':  ['g',   1000],
+  'ml':  ['ml',  1],
+  'L':   ['ml',  1000],
+  'EA':  ['EA',  1],
+  '인분': ['인분', 1],
+};
+
+function toBase(amount, unit) {
+  if (UNIT_BASE[unit]) return amount * UNIT_BASE[unit][1];
+  return amount;
+}
+
+function ingNetPrice(ing) {
+  return ing.vat_included ? ing.purchase_price / 1.1 : ing.purchase_price;
+}
+
+function ingCostPerBase(ing) {
+  const net = ingNetPrice(ing);
+  const baseQty = toBase(ing.purchase_qty, ing.unit);
+  return baseQty ? net / baseQty : 0;
+}
+
+function prepIngredientTotalCost(prep_id) {
+  const rows = DB.prep_ingredients.filter(pi => pi.prep_id === prep_id);
+  let total = 0;
+  for (const pi of rows) {
+    const ing = DB.ingredients.find(i => i.id === pi.ingredient_id);
+    if (!ing) continue;
+    const baseAmt = toBase(pi.amount, ing.unit);
+    total += ingCostPerBase(ing) * baseAmt;
+  }
+  return total;
+}
+
+function prepCostPerOutputBase(prep_id) {
+  const prep = DB.preps.find(p => p.id === prep_id);
+  if (!prep) return 0;
+  const totalCost = prepIngredientTotalCost(prep_id);
+  const baseOut = toBase(prep.output_qty, prep.output_unit);
+  return baseOut ? totalCost / baseOut : 0;
+}
+
+function menuCostDetail(menu_id) {
+  const comps = DB.menu_components.filter(mc => mc.menu_id === menu_id);
+  let total = 0;
+  const details = [];
+  for (const comp of comps) {
+    if (comp.component_type === 'ingredient') {
+      const ing = DB.ingredients.find(i => i.id === comp.component_id);
+      if (!ing) continue;
+      const baseAmt = toBase(comp.amount, ing.unit);
+      const cost = ingCostPerBase(ing) * baseAmt;
+      total += cost;
+      details.push({ name: ing.name, type: '식자재', amount: comp.amount, unit: ing.unit, cost, id: comp.id });
+    } else {
+      const prep = DB.preps.find(p => p.id === comp.component_id);
+      if (!prep) continue;
+      const baseAmt = toBase(comp.amount, prep.output_unit);
+      const cost = prepCostPerOutputBase(comp.component_id) * baseAmt;
+      total += cost;
+      details.push({ name: prep.name, type: '프렙', amount: comp.amount, unit: prep.output_unit, cost, id: comp.id });
+    }
+  }
+  return { total, details };
+}
+
+// ══════════════════════════════════════════════════
+//  FORMATTERS
+// ══════════════════════════════════════════════════
+function fmt(n) { return Math.round(n).toLocaleString('ko-KR'); }
+function fmtD(n, d=1) { return n.toFixed(d); }
+function costRateClass(r) { return r >= 60 ? 'cost-high' : (r >= 40 ? 'text-warning fw-bold' : 'cost-ok'); }
+
+function fmtQty(qty, unit) {
+  if (unit === 'g' || unit === 'kg') {
+    const g = toBase(qty, unit);
+    if (g < 1000) return `${Math.round(g)}g`;
+    const kg = g / 1000;
+    return `${kg % 1 === 0 ? kg : parseFloat(kg.toFixed(3))}kg`;
+  }
+  if (unit === 'ml' || unit === 'L') {
+    const ml = toBase(qty, unit);
+    if (ml < 1000) return `${Math.round(ml)}ml`;
+    const l = ml / 1000;
+    return `${l % 1 === 0 ? l : parseFloat(l.toFixed(3))}L`;
+  }
+  return `${qty}${unit}`;
+}
+
+// ══════════════════════════════════════════════════
+//  RENDER: 대시보드
+// ══════════════════════════════════════════════════
+function renderDashboard() {
+  const tbody = document.querySelector('#dashTable tbody');
+  tbody.innerHTML = '';
+  if (!DB.menus.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">등록된 메뉴가 없습니다.</td></tr>'; return; }
+  DB.menus.forEach(menu => {
+    const { total } = menuCostDetail(menu.id);
+    const rate = menu.selling_price ? (total / menu.selling_price * 100) : 0;
+    const profit = menu.selling_price - total;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${menu.name}</td>
+      <td>${menu.category || '-'}</td>
+      <td class="text-end">${fmt(menu.selling_price)}원</td>
+      <td class="text-end">${fmtD(total)}원</td>
+      <td class="text-end"><span class="${costRateClass(rate)}">${fmtD(rate)}%</span></td>
+      <td class="text-end">${fmtD(profit)}원</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ══════════════════════════════════════════════════
+//  RENDER: 식자재
+// ══════════════════════════════════════════════════
+function renderIngredients() {
+  const tbody = document.querySelector('#ingTable tbody');
+  tbody.innerHTML = '';
+  if (!DB.ingredients.length) { tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">등록된 식자재가 없습니다.</td></tr>'; return; }
+  DB.ingredients.forEach(ing => {
+    const costBase = ingCostPerBase(ing);
+    const baseUnit = UNIT_BASE[ing.unit] ? UNIT_BASE[ing.unit][0] : ing.unit;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${ing.name}</td>
+      <td class="text-end">${fmtQty(ing.purchase_qty, ing.unit)}</td>
+      <td class="text-end">${fmt(ing.purchase_price)}원</td>
+      <td><span class="badge ${ing.vat_included ? 'bg-secondary' : 'bg-light text-dark border'}">${ing.vat_included ? '포함' : '제외'}</span></td>
+      <td class="text-end">${fmtD(costBase, 4)}원/${baseUnit}</td>
+      <td>${ing.supplier || ''}</td>
+      <td>
+        <button class="btn btn-xs btn-outline-secondary" style="font-size:11px;padding:1px 6px" onclick="openPriceModal(${ing.id})">가격수정</button>
+        <button class="btn btn-xs btn-outline-danger ms-1" style="font-size:11px;padding:1px 6px" onclick="deleteIng(${ing.id})">삭제</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ══════════════════════════════════════════════════
+//  RENDER: 프렙
+// ══════════════════════════════════════════════════
+let activePrepId = null;
+let tempPrepIngs = []; // [{ing_id, amount}]
+
+function calcTotalInputBase() {
+  return tempPrepIngs.reduce((sum, pi) => {
+    const ing = DB.ingredients.find(i => i.id === pi.ing_id);
+    return sum + (ing ? toBase(pi.amount, ing.unit) : 0);
+  }, 0);
+}
+
+function calcOutputPreview() {
+  const resultEl = document.getElementById('calc_ratio_result');
+  if (!resultEl) return;
+  const totalBase = calcTotalInputBase();
+  const yieldRate = parseFloat(document.getElementById('prep_yield')?.value) || 0;
+  const outUnit = document.getElementById('prep_ratio_unit')?.value || 'g';
+  if (totalBase && yieldRate) {
+    const outBase = totalBase * yieldRate / 100;
+    const unitMult = UNIT_BASE[outUnit] ? UNIT_BASE[outUnit][1] : 1;
+    const displayQty = unitMult ? outBase / unitMult : outBase;
+    resultEl.textContent = `총투입 ${fmt(totalBase)}g → 산출 ${fmtD(displayQty, 2)}${outUnit}`;
+    resultEl.className = 'small text-success fw-bold';
+  } else {
+    resultEl.textContent = '→ 산출량: -';
+    resultEl.className = 'small text-muted';
+  }
+}
+
+function renderTempPrepIngList() {
+  const el = document.getElementById('tempPrepIngList');
+  if (!el) return;
+  if (!tempPrepIngs.length) {
+    el.innerHTML = '<div class="text-muted text-center small py-2">식자재를 아래에서 추가하세요</div>';
+  } else {
+    el.innerHTML = tempPrepIngs.map((pi, idx) => {
+      const ing = DB.ingredients.find(i => i.id === pi.ing_id);
+      if (!ing) return '';
+      const cost = ingCostPerBase(ing) * toBase(pi.amount, ing.unit);
+      return `<div class="d-flex align-items-center px-2 py-1 border-bottom">
+        <span class="flex-grow-1 small">${ing.name}</span>
+        <span class="small text-muted me-2">${pi.amount}${ing.unit}</span>
+        <span class="small fw-bold me-2">${fmtD(cost)}원</span>
+        <button type="button" class="btn btn-outline-danger" style="padding:1px 5px;font-size:11px;line-height:1" onclick="removeTempPrepIng(${idx})">×</button>
+      </div>`;
+    }).join('');
+  }
+  calcOutputPreview();
+}
+
+function addTempPrepIng() {
+  const ingId = +document.getElementById('pi_ing_id').value;
+  const amount = parseFloat(document.getElementById('pi_amount').value);
+  if (!ingId || !amount) { alert('식자재를 검색하여 선택하고 투입량을 입력하세요.'); return; }
+  tempPrepIngs.push({ ing_id: ingId, amount });
+  document.getElementById('pi_amount').value = '';
+  refreshIngredientSelect();
+  renderTempPrepIngList();
+}
+
+function removeTempPrepIng(idx) {
+  tempPrepIngs.splice(idx, 1);
+  renderTempPrepIngList();
+}
+
+function refreshIngredientSelect() {
+  // 검색창 방식으로 교체 — 선택 초기화만
+  const s = document.getElementById('pi_ing_search');
+  const id = document.getElementById('pi_ing_id');
+  const u = document.getElementById('pi_ing_unit_val');
+  const lbl = document.getElementById('pi_unit_label');
+  if (s) s.value = '';
+  if (id) id.value = '';
+  if (u) u.value = '';
+  if (lbl) lbl.textContent = '단위';
+}
+
+function selectPrepIng(ingId, name, unit) {
+  document.getElementById('pi_ing_id').value = ingId;
+  document.getElementById('pi_ing_search').value = name;
+  document.getElementById('pi_ing_unit_val').value = unit;
+  document.getElementById('pi_unit_label').textContent = unit;
+  document.getElementById('pi_ing_dropdown').style.display = 'none';
+}
+
+function resetPrepForm() {
+  activePrepId = null;
+  tempPrepIngs = [];
+  document.getElementById('prepForm').reset();
+  document.getElementById('prep_yield').value = 100;
+  document.getElementById('prep_edit_id').value = '';
+  document.getElementById('prepFormTitle').textContent = '프렙 등록';
+  document.getElementById('prepFormResetBtn').style.display = 'none';
+  document.getElementById('prepSubmitBtn').textContent = '등록';
+  document.getElementById('calc_ratio_panel').style.display = 'block';
+  document.getElementById('calc_weight_panel').style.display = 'none';
+  document.getElementById('ct_ratio').checked = true;
+  renderTempPrepIngList();
+  renderPreps();
+}
+
+function renderPreps() {
+  const tbody = document.querySelector('#prepTable tbody');
+  tbody.innerHTML = '';
+  if (!DB.preps.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">등록된 프렙이 없습니다.</td></tr>'; return; }
+  DB.preps.forEach(prep => {
+    const totalCost = prepIngredientTotalCost(prep.id);
+    const costPerBase = prepCostPerOutputBase(prep.id);
+    const baseUnit = UNIT_BASE[prep.output_unit] ? UNIT_BASE[prep.output_unit][0] : prep.output_unit;
+    const tr = document.createElement('tr');
+    const isActive = activePrepId === prep.id;
+    tr.className = isActive ? 'table-primary' : '';
+    const storageIcon = { '냉동': '🧊', '냉장': '❄️', '실온': '🌡️' }[prep.storage_method] || '';
+    tr.innerHTML = `
+      <td><a href="#" onclick="selectPrep(${prep.id});return false;">${prep.name}</a>${prep.prep_type ? `<br><span class="badge bg-secondary" style="font-size:10px">${prep.prep_type}</span>` : ''}</td>
+      <td class="text-end small">${fmtD(prep.output_qty, 1)}${prep.output_unit}</td>
+      <td class="small text-center">${storageIcon}${prep.shelf_life ? ' ' + prep.shelf_life + '일' : ''}</td>
+      <td class="text-end">${fmtD(totalCost)}원</td>
+      <td class="text-end">${fmtD(costPerBase, 4)}원/${baseUnit}</td>
+      <td><button class="btn btn-xs btn-outline-danger" style="font-size:11px;padding:1px 6px" onclick="deletePrep(${prep.id})">삭제</button></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function selectPrep(prep_id) {
+  activePrepId = prep_id;
+  const prep = DB.preps.find(p => p.id === prep_id);
+  document.getElementById('prep_name').value = prep.name;
+  document.getElementById('prep_desc').value = prep.description || '';
+  document.getElementById('prep_type').value = prep.prep_type || '';
+  document.getElementById('prep_shelf_life').value = prep.shelf_life || '';
+  document.getElementById('prep_storage').value = prep.storage_method || '';
+  document.getElementById('prep_edit_id').value = prep_id;
+  document.getElementById('prepFormTitle').textContent = `수정: ${prep.name}`;
+  document.getElementById('prepFormResetBtn').style.display = 'inline-block';
+  document.getElementById('prepSubmitBtn').textContent = '수정 저장';
+  const calcType = prep.calc_type || 'ratio';
+  document.getElementById('ct_ratio').checked = calcType === 'ratio';
+  document.getElementById('ct_weight').checked = calcType === 'weight';
+  document.getElementById('calc_ratio_panel').style.display = calcType === 'ratio' ? 'block' : 'none';
+  document.getElementById('calc_weight_panel').style.display = calcType === 'weight' ? 'block' : 'none';
+  if (calcType === 'ratio') {
+    document.getElementById('prep_yield').value = prep.yield_rate || 100;
+    document.getElementById('prep_ratio_unit').value = prep.output_unit || 'g';
+  } else {
+    document.getElementById('prep_output_qty').value = prep.output_qty;
+    document.getElementById('prep_output_unit').value = prep.output_unit;
+  }
+  tempPrepIngs = DB.prep_ingredients
+    .filter(pi => pi.prep_id === prep_id)
+    .map(pi => ({ ing_id: pi.ingredient_id, amount: pi.amount }));
+  refreshIngredientSelect();
+  renderTempPrepIngList();
+  renderPreps();
+}
+
+// ══════════════════════════════════════════════════
+//  RENDER: 메뉴
+// ══════════════════════════════════════════════════
+let activeMenuId = null;
+
+function renderMenus() {
+  const tbody = document.querySelector('#menuTable tbody');
+  tbody.innerHTML = '';
+  if (!DB.menus.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">등록된 메뉴가 없습니다.</td></tr>'; return; }
+  DB.menus.forEach(menu => {
+    const { total } = menuCostDetail(menu.id);
+    const rate = menu.selling_price ? (total / menu.selling_price * 100) : 0;
+    const tr = document.createElement('tr');
+    const isActive = activeMenuId === menu.id;
+    tr.className = isActive ? 'table-success' : '';
+    tr.innerHTML = `
+      <td><a href="#" onclick="selectMenu(${menu.id});return false;">${menu.name}</a></td>
+      <td>${menu.category || '-'}</td>
+      <td class="text-end">${fmt(menu.selling_price)}원</td>
+      <td class="text-end">${fmtD(total)}원</td>
+      <td class="text-end"><span class="${costRateClass(rate)}">${fmtD(rate)}%</span></td>
+      <td>
+        <button class="btn btn-xs btn-outline-danger" style="font-size:11px;padding:1px 6px" onclick="deleteMenu(${menu.id})">삭제</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function selectMenu(menu_id) {
+  activeMenuId = menu_id;
+  const menu = DB.menus.find(m => m.id === menu_id);
+  document.getElementById('menuCompPanel').style.display = 'block';
+  document.getElementById('menuCompTitle').textContent = `원가 구성: ${menu.name}`;
+  refreshMenuCompSelect();
+  renderMenuComponents();
+  renderMenus();
+}
+
+function refreshMenuCompSelect() {
+  const typeEl = document.getElementById('mc_type');
+  const sel = document.getElementById('mc_comp_id');
+  if (typeEl.value === 'ingredient') {
+    sel.innerHTML = DB.ingredients.map(i => `<option value="${i.id}">${i.name} (${i.unit})</option>`).join('');
+  } else {
+    sel.innerHTML = DB.preps.map(p => `<option value="${p.id}">${p.name} (${p.output_unit})</option>`).join('');
+  }
+}
+
+function renderMenuComponents() {
+  if (!activeMenuId) return;
+  const { total, details } = menuCostDetail(activeMenuId);
+  const menu = DB.menus.find(m => m.id === activeMenuId);
+  const tbody = document.querySelector('#menuCompTable tbody');
+  tbody.innerHTML = '';
+  details.forEach(d => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${d.name}</td>
+      <td><span class="badge" style="background:${d.type==='식자재'?'#0d6efd':'#6f42c1'}">${d.type}</span></td>
+      <td class="text-end">${d.amount}${d.unit}</td>
+      <td class="text-end">${fmtD(d.cost)}원</td>
+      <td><button class="btn btn-xs btn-outline-danger" style="font-size:11px;padding:1px 4px" onclick="deleteMenuComp(${d.id})">×</button></td>`;
+    tbody.appendChild(tr);
+  });
+  if (!details.length) tbody.innerHTML = '<tr><td colspan="5" class="text-muted text-center small py-1">구성 없음</td></tr>';
+
+  const rate = menu.selling_price ? (total / menu.selling_price * 100) : 0;
+  document.getElementById('menuCostSummary').innerHTML =
+    `원가 합계: <b>${fmtD(total)}원</b> &nbsp;|&nbsp; 판매가: <b>${fmt(menu.selling_price)}원</b> &nbsp;|&nbsp; 원가율: <span class="${costRateClass(rate)}"><b>${fmtD(rate)}%</b></span>`;
+}
+
+// ══════════════════════════════════════════════════
+//  PRICE MODAL
+// ══════════════════════════════════════════════════
+function openPriceModal(ing_id) {
+  const ing = DB.ingredients.find(i => i.id === ing_id);
+  document.getElementById('pm_ing_id').value = ing_id;
+  document.getElementById('pm_qty').value = ing.purchase_qty;
+  document.getElementById('pm_price').value = ing.purchase_price;
+  // history
+  const hist = DB.price_history.filter(h => h.ingredient_id === ing_id).slice(-5).reverse();
+  const histHtml = hist.length
+    ? '<div class="fw-bold mb-1">변경이력</div>' + hist.map(h =>
+        `<div>${h.changed_at}: ${h.purchase_qty}${ing.unit} / ${fmt(h.purchase_price)}원</div>`).join('')
+    : '<div class="text-muted">이력 없음</div>';
+  document.getElementById('pm_history').innerHTML = histHtml;
+  new bootstrap.Modal(document.getElementById('priceModal')).show();
+}
+
+document.getElementById('pm_save').addEventListener('click', () => {
+  const ing_id = +document.getElementById('pm_ing_id').value;
+  const newQty = +document.getElementById('pm_qty').value;
+  const newPrice = +document.getElementById('pm_price').value;
+  if (!newQty || !newPrice) return;
+  const ing = DB.ingredients.find(i => i.id === ing_id);
+  // save history
+  DB.price_history.push({ id: nextId('price_history'), ingredient_id: ing_id, purchase_qty: ing.purchase_qty, purchase_price: ing.purchase_price, changed_at: now() });
+  ing.purchase_qty = newQty;
+  ing.purchase_price = newPrice;
+  saveAll();
+  bootstrap.Modal.getInstance(document.getElementById('priceModal')).hide();
+  renderIngredients();
+  renderDashboard();
+  if (activePrepId) renderPrepIngredients();
+  if (activeMenuId) renderMenuComponents();
+});
+
+// ══════════════════════════════════════════════════
+//  DELETE FUNCTIONS
+// ══════════════════════════════════════════════════
+function deleteIng(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  DB.ingredients = DB.ingredients.filter(i => i.id !== id);
+  DB.prep_ingredients = DB.prep_ingredients.filter(pi => pi.ingredient_id !== id);
+  saveAll();
+  renderIngredients();
+  if (activePrepId) renderPrepIngredients();
+}
+
+function deletePrep(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  DB.preps = DB.preps.filter(p => p.id !== id);
+  DB.prep_ingredients = DB.prep_ingredients.filter(pi => pi.prep_id !== id);
+  DB.menu_components = DB.menu_components.filter(mc => !(mc.component_type === 'prep' && mc.component_id === id));
+  if (activePrepId === id) resetPrepForm();
+  saveAll();
+  renderPreps();
+}
+
+function deletePrepIng(pi_id) {
+  DB.prep_ingredients = DB.prep_ingredients.filter(pi => pi.id !== pi_id);
+  saveAll();
+  renderPrepIngredients();
+  renderPreps();
+  if (activeMenuId) renderMenuComponents();
+}
+
+function deleteMenu(id) {
+  if (!confirm('삭제하시겠습니까?')) return;
+  DB.menus = DB.menus.filter(m => m.id !== id);
+  DB.menu_components = DB.menu_components.filter(mc => mc.menu_id !== id);
+  if (activeMenuId === id) { activeMenuId = null; document.getElementById('menuCompPanel').style.display = 'none'; }
+  saveAll();
+  renderMenus();
+  renderDashboard();
+}
+
+function deleteMenuComp(mc_id) {
+  DB.menu_components = DB.menu_components.filter(mc => mc.id !== mc_id);
+  saveAll();
+  renderMenuComponents();
+  renderMenus();
+  renderDashboard();
+}
+
+// ══════════════════════════════════════════════════
+//  FORM HANDLERS
+// ══════════════════════════════════════════════════
+document.getElementById('ingForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = document.getElementById('ing_name').value.trim();
+  if (DB.ingredients.find(i => i.name === name)) { alert(`'${name}'은(는) 이미 등록된 식자재입니다.`); return; }
+  DB.ingredients.push({
+    id: nextId('ingredients'),
+    name,
+    unit: document.getElementById('ing_unit').value,
+    purchase_qty: +document.getElementById('ing_qty').value,
+    purchase_price: +document.getElementById('ing_price').value,
+    vat_included: document.getElementById('ing_vat').checked,
+    supplier: document.getElementById('ing_supplier').value.trim(),
+    created_at: now(),
+  });
+  saveAll();
+  e.target.reset();
+  document.getElementById('ing_vat').checked = true;
+  renderIngredients();
+  renderDashboard();
+  refreshIngredientSelect();
+});
+
+document.getElementById('prepForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = document.getElementById('prep_name').value.trim();
+  const editId = document.getElementById('prep_edit_id').value;
+  const isEdit = !!editId;
+  if (!isEdit && DB.preps.find(p => p.name === name)) { alert(`'${name}'은(는) 이미 등록된 프렙입니다.`); return; }
+
+  const calcType = document.querySelector('input[name="calc_type"]:checked').value;
+  let output_qty, output_unit, yield_rate;
+
+  if (calcType === 'ratio') {
+    const yieldVal = parseFloat(document.getElementById('prep_yield').value) || 100;
+    output_unit = document.getElementById('prep_ratio_unit').value;
+    const totalBase = calcTotalInputBase();
+    if (!totalBase) { alert('식자재를 먼저 추가하거나 중량 직접 입력 방식을 선택하세요.'); return; }
+    const outBase = totalBase * yieldVal / 100;
+    const unitMult = UNIT_BASE[output_unit] ? UNIT_BASE[output_unit][1] : 1;
+    output_qty = unitMult ? outBase / unitMult : outBase;
+    yield_rate = yieldVal;
+  } else {
+    output_qty = parseFloat(document.getElementById('prep_output_qty').value);
+    output_unit = document.getElementById('prep_output_unit').value;
+    if (!output_qty) { alert('산출량을 입력하세요.'); return; }
+    const totalBase = calcTotalInputBase();
+    const outBase = toBase(output_qty, output_unit);
+    yield_rate = totalBase ? +(outBase / totalBase * 100).toFixed(2) : 100;
+  }
+
+  const prepData = {
+    name,
+    description: document.getElementById('prep_desc').value.trim(),
+    output_qty,
+    output_unit,
+    calc_type: calcType,
+    yield_rate,
+    prep_type: document.getElementById('prep_type').value,
+    shelf_life: parseInt(document.getElementById('prep_shelf_life').value) || null,
+    storage_method: document.getElementById('prep_storage').value,
+  };
+
+  let prepId;
+  if (isEdit) {
+    const prep = DB.preps.find(p => p.id === +editId);
+    Object.assign(prep, prepData);
+    prepId = +editId;
+    DB.prep_ingredients = DB.prep_ingredients.filter(pi => pi.prep_id !== prepId);
+  } else {
+    prepId = nextId('preps');
+    DB.preps.push({ id: prepId, created_at: now(), ...prepData });
+  }
+
+  for (const pi of tempPrepIngs) {
+    DB.prep_ingredients.push({
+      id: nextId('prep_ingredients'),
+      prep_id: prepId,
+      ingredient_id: pi.ing_id,
+      amount: pi.amount,
+    });
+  }
+
+  saveAll();
+  resetPrepForm();
+  if (activeMenuId) renderMenuComponents();
+  renderDashboard();
+});
+
+document.getElementById('menuForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = document.getElementById('menu_name').value.trim();
+  if (DB.menus.find(m => m.name === name)) { alert(`'${name}'은(는) 이미 등록된 메뉴입니다.`); return; }
+  const newId = nextId('menus');
+  DB.menus.push({
+    id: newId,
+    name,
+    category: document.getElementById('menu_category').value.trim(),
+    selling_price: +document.getElementById('menu_price').value,
+    created_at: now(),
+  });
+  saveAll();
+  e.target.reset();
+  renderMenus();
+  selectMenu(newId);
+  renderDashboard();
+});
+
+// ── 프렙 식자재 검색 드롭다운 ──
+document.getElementById('pi_ing_search').addEventListener('input', function() {
+  const q = this.value.trim().toLowerCase();
+  const dd = document.getElementById('pi_ing_dropdown');
+  if (!q) { dd.style.display = 'none'; return; }
+  const matches = DB.ingredients.filter(i => i.name.toLowerCase().includes(q)).slice(0, 40);
+  if (!matches.length) {
+    dd.innerHTML = '<div class="px-2 py-1 text-muted small">결과 없음</div>';
+  } else {
+    dd.innerHTML = matches.map(i =>
+      `<div class="px-2 py-1 border-bottom small" style="cursor:pointer" onmousedown="selectPrepIng(${i.id},${JSON.stringify(i.name)},${JSON.stringify(i.unit)})">${i.name} <span class="text-muted">${i.unit}</span></div>`
+    ).join('');
+  }
+  dd.style.display = 'block';
+});
+document.getElementById('pi_ing_search').addEventListener('blur', () => {
+  setTimeout(() => { document.getElementById('pi_ing_dropdown').style.display = 'none'; }, 150);
+});
+
+// ── 프렙 calc_type 토글 ──
+document.querySelectorAll('input[name="calc_type"]').forEach(el => {
+  el.addEventListener('change', () => {
+    const isRatio = document.getElementById('ct_ratio').checked;
+    document.getElementById('calc_ratio_panel').style.display = isRatio ? 'block' : 'none';
+    document.getElementById('calc_weight_panel').style.display = isRatio ? 'none' : 'block';
+    if (isRatio) calcOutputPreview();
+  });
+});
+document.getElementById('prep_yield').addEventListener('input', calcOutputPreview);
+document.getElementById('prep_ratio_unit').addEventListener('change', calcOutputPreview);
+
+document.getElementById('mc_type').addEventListener('change', refreshMenuCompSelect);
+
+document.getElementById('menuCompForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (!activeMenuId) return;
+  DB.menu_components.push({
+    id: nextId('menu_components'),
+    menu_id: activeMenuId,
+    component_type: document.getElementById('mc_type').value,
+    component_id: +document.getElementById('mc_comp_id').value,
+    amount: +document.getElementById('mc_amount').value,
+  });
+  saveAll();
+  document.getElementById('mc_amount').value = '';
+  renderMenuComponents();
+  renderMenus();
+  renderDashboard();
+});
+
+// ══════════════════════════════════════════════════
+//  TAB SWITCH — refresh views
+// ══════════════════════════════════════════════════
+document.querySelectorAll('[data-bs-toggle="tab"]').forEach(el => {
+  el.addEventListener('shown.bs.tab', e => {
+    const target = e.target.getAttribute('href');
+    if (target === '#dashboard') renderDashboard();
+    if (target === '#ingredients') renderIngredients();
+    if (target === '#preps') { renderPreps(); refreshIngredientSelect(); if (activePrepId) renderTempPrepIngList(); }
+    if (target === '#menus') { renderMenus(); if (activeMenuId) renderMenuComponents(); }
+  });
+});
+
+// ══════════════════════════════════════════════════
+//  CATALOG (자재 DB)
+// ══════════════════════════════════════════════════
+let CATALOG = [];
+
+function builtinToCatalog() {
+  if (typeof CATALOG_BUILTIN === 'undefined') return [];
+  return CATALOG_BUILTIN.map(r => ({ name: r[0], unit: r[1], tax: r[2], supply_price: r[3], vat: 0, total: r[3], yield_rate: 100 }));
+}
+
+function loadCatalog() {
+  const raw = localStorage.getItem('fc_catalog');
+  const statusEl = document.getElementById('catalogStatus');
+  if (raw) {
+    try {
+      CATALOG = JSON.parse(raw);
+      if (statusEl) statusEl.innerHTML = '📤 <b>업로드된 CSV</b> 적용 중 &nbsp;<button class="btn btn-outline-secondary btn-sm" style="font-size:11px;padding:1px 8px" onclick="restoreBuiltinCatalog()">기본 복원</button>';
+    } catch(e) { CATALOG = builtinToCatalog(); }
+  } else {
+    CATALOG = builtinToCatalog();
+    if (statusEl) statusEl.innerHTML = '✅ <b>기본 탑재 데이터</b> (푸드로직 2026-03-12, ' + CATALOG.length.toLocaleString() + '개)';
+  }
+  document.getElementById('catalogCount').textContent = CATALOG.length.toLocaleString();
+  if (CATALOG.length) renderCatalogTable(CATALOG.slice(0, 100));
+}
+
+function saveCatalog(data) {
+  try { localStorage.setItem('fc_catalog', JSON.stringify(data)); } catch(e) {}
+  CATALOG = data;
+  document.getElementById('catalogCount').textContent = CATALOG.length.toLocaleString();
+}
+
+function restoreBuiltinCatalog() {
+  localStorage.removeItem('fc_catalog');
+  loadCatalog();
+}
+
+// CSV 파싱
+function parseCSV(text) {
+  const lines = text.split('\n').filter(l => l.trim());
+  const result = [];
+  const header = lines[0].split(',').map(h => h.replace(/^["'\uFEFF]+|["']+$/g,'').trim());
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCSVLine(lines[i]);
+    if (cols.length < 4) continue;
+    const name = cols[0]?.replace(/^"|"$/g,'').trim();
+    if (!name) continue;
+    result.push({
+      name,
+      unit: cols[1]?.trim() || '',
+      tax: cols[2]?.trim() || '',
+      supply_price: parseInt(cols[3]?.replace(/[^0-9]/g,'') || '0'),
+      vat: parseInt(cols[4]?.replace(/[^0-9]/g,'') || '0'),
+      total: parseInt(cols[5]?.replace(/[^0-9]/g,'') || '0'),
+      yield_rate: parseFloat(cols[6]?.replace(/[^0-9.]/g,'') || '100'),
+    });
+  }
+  return result;
+}
+
+function splitCSVLine(line) {
+  const result = [];
+  let cur = '', inQuote = false;
+  for (const ch of line) {
+    if (ch === '"') { inQuote = !inQuote; }
+    else if (ch === ',' && !inQuote) { result.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  result.push(cur);
+  return result;
+}
+
+// CSV import
+document.getElementById('catalogImportBtn').addEventListener('click', () => {
+  const file = document.getElementById('catalogFile').files[0];
+  if (!file) { alert('파일을 선택하세요.'); return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const data = parseCSV(e.target.result);
+    saveCatalog(data);
+    document.getElementById('catalogStatus').textContent = `✅ ${data.length.toLocaleString()}개 로드 완료`;
+    renderCatalogTable(data.slice(0, 100));
+  };
+  reader.readAsText(file, 'utf-8');
+});
+
+function renderCatalogTable(data) {
+  const tbody = document.getElementById('catalogTableBody');
+  tbody.innerHTML = data.map(d =>
+    `<tr><td>${d.name}</td><td>${d.unit}</td><td>${d.tax}</td><td class="text-end">${d.supply_price.toLocaleString()}원</td></tr>`
+  ).join('');
+}
+
+document.getElementById('catalogSearch').addEventListener('input', function() {
+  const q = this.value.trim().toLowerCase();
+  if (!q) { renderCatalogTable(CATALOG.slice(0,100)); return; }
+  const results = CATALOG.filter(d => d.name.toLowerCase().includes(q)).slice(0, 200);
+  renderCatalogTable(results);
+});
+
+// ══════════════════════════════════════════════════
+//  RECIPE PARSER & FUZZY MATCHER
+// ══════════════════════════════════════════════════
+const UNIT_ALIAS = {
+  'grams':'g','gram':'g','그램':'g',
+  'kg':'kg','킬로그램':'kg','킬로':'kg',
+  'ml':'ml','밀리리터':'ml','밀리':'ml',
+  'l':'L','리터':'L',
+  'ea':'EA','개':'EA','장':'EA','팩':'EA','pac':'EA','병':'EA',
+  '인분':'인분',
+};
+
+function cleanIngName(name) {
+  // 콜론, 물결, 괄호 내용, 앞뒤 특수문자 제거
+  return name
+    .replace(/[：:：]/g, '')          // 콜론 제거
+    .replace(/[~〜～]/g, '')          // 물결 제거
+    .replace(/\(.*?\)/g, '')         // 괄호 내용 제거
+    .replace(/[^\uAC00-\uD7A3a-zA-Z0-9\s]/g, ' ')  // 기타 특수문자 → 공백
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseRecipeLine(line) {
+  line = line.replace(/^[\*\-•·\s]+/, '').trim();
+  if (!line) return null;
+
+  // 숫자 + 단위 + 재료명  (예: 150g 돼지고기, 150 grams 돼지고기)
+  const m1 = line.match(/^([\d.]+)\s*([a-zA-Z가-힣]*)\s+(.+)$/);
+  if (m1) {
+    const amount = parseFloat(m1[1]);
+    const unitRaw = m1[2].toLowerCase().trim();
+    const unit = UNIT_ALIAS[unitRaw] || (unitRaw ? unitRaw : 'g');
+    return { amount, unit, name: cleanIngName(m1[3]) };
+  }
+  // 재료명 + 숫자 + 단위  (예: 돼지고기 150g, 무: 200g)
+  const m2 = line.match(/^(.+?)\s+([\d.]+)\s*([a-zA-Z가-힣]*)[\s~〜～]*$/);
+  if (m2) {
+    const unitRaw = m2[3].toLowerCase().trim();
+    const unit = UNIT_ALIAS[unitRaw] || (unitRaw ? unitRaw : 'g');
+    return { amount: parseFloat(m2[2]), unit, name: cleanIngName(m2[1]) };
+  }
+  return null;
+}
+
+// 카탈로그 단위 → 기본단위 변환
+function catalogUnitToBase(unitStr) {
+  // "1KG" "500G" "100G" "1KG/PAC" "5KG" 등
+  const m = unitStr.match(/([\d.]+)\s*([a-zA-Z]+)/i);
+  if (!m) return { qty: 1, baseUnit: 'EA' };
+  const qty = parseFloat(m[1]);
+  const u = m[2].toUpperCase();
+  if (u === 'KG') return { qty: qty * 1000, baseUnit: 'g' };
+  if (u === 'G') return { qty, baseUnit: 'g' };
+  if (u === 'ML') return { qty, baseUnit: 'ml' };
+  if (u === 'L') return { qty: qty * 1000, baseUnit: 'ml' };
+  return { qty, baseUnit: u };
+}
+
+// 카탈로그 제품명 정규화 (검색용)
+function normTarget(raw) {
+  // "깐대파,국내산,KG" → "깐대파 국내산" (브랜드/규격 앞부분 핵심명사 추출)
+  return raw
+    .replace(/[,\/：:]/g, ' ')
+    .replace(/\b(국내산|외국산|중국산|수입산|베트남산|태국산|미국산)\b/g, '')
+    .replace(/\b(KG|G|ML|L|EA|PAC|개입|인분)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// 퍼지 매칭 스코어 (0~1) — F1 방식
+function matchScore(query, target) {
+  query = query.replace(/\s+/g,' ').trim().toLowerCase();
+  const tNorm = normTarget(target).toLowerCase();
+
+  if (!query || !tNorm) return 0;
+
+  // 완전 동일
+  if (tNorm === query) return 1.0;
+
+  // tNorm이 query로 시작 (예: "대파" → "대파분말" 보다 "대파 국내산" 우선)
+  if (tNorm.startsWith(query + ' ') || tNorm.startsWith(query)) {
+    // 단, 시작단어가 완전히 같을 때만 높은 점수
+    const firstWord = tNorm.split(' ')[0];
+    if (firstWord === query) return 0.95;
+    return 0.75;
+  }
+
+  // 쿼리 토큰들이 타겟에 얼마나 매칭되는지
+  const qTokens = query.split(/\s+/).filter(t => t.length >= 1);
+  const tTokens = tNorm.split(/\s+/).filter(t => t.length >= 1);
+
+  let matchedQueryLen = 0;
+  let matchedTargetLen = 0;
+
+  for (const qt of qTokens) {
+    if (tNorm.includes(qt)) matchedQueryLen += qt.length;
+  }
+  for (const tt of tTokens) {
+    if (query.includes(tt)) {
+      matchedTargetLen += tt.length;
+    } else {
+      // 복합어 처리: 타겟 토큰이 쿼리 토큰을 포함 (예: "종합어묵".includes("어묵"))
+      for (const qt of qTokens) {
+        if (qt.length >= 2 && tt.includes(qt)) {
+          matchedTargetLen += qt.length;
+          break;
+        }
+      }
+    }
+  }
+
+  if (matchedQueryLen === 0) return 0;
+
+  // Precision: 쿼리 중 매칭된 비율
+  const precision = matchedQueryLen / Math.max(query.length, 1);
+  // Coverage: 타겟 정규화명 중 매칭된 비율 (짧은 타겟 우대)
+  const coverage = matchedTargetLen / Math.max(tNorm.length, 1);
+
+  if (precision + coverage === 0) return 0;
+  // F1 조화평균
+  return 2 * precision * coverage / (precision + coverage);
+}
+
+function findBestMatches(name) {
+  if (!CATALOG.length) return [];
+  const scored = CATALOG.map(item => ({
+    item,
+    score: matchScore(name, item.name)
+  })).filter(x => x.score > 0.05);
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map(x => x.item);
+}
+
+// 단가 계산 (레시피 사용량 기준 원가)
+function calcIngredientCost(catalogItem, amount, unit) {
+  // 공급가 기준 (면세 그대로, 과세면 /1.1)
+  const netPrice = catalogItem.tax === '과세'
+    ? catalogItem.supply_price / 1.1
+    : catalogItem.supply_price;
+
+  const { qty: baseQty, baseUnit } = catalogUnitToBase(catalogItem.unit);
+  if (!baseQty) return 0;
+
+  const costPerBase = netPrice / baseQty;  // 원/g 또는 원/ml 등
+
+  // 레시피 사용량 → 기본단위
+  const recipeBase = toBase(amount, unit);
+
+  return costPerBase * recipeBase;
+}
+
+// ══════════════════════════════════════════════════
+//  RECIPE CALCULATOR UI
+// ══════════════════════════════════════════════════
+let recipeResults = [];
+// row: { parsed:{name,amount,unit}, matches:[], initialMatches:[], selectedItem:obj|null }
+
+// 카탈로그 전체 텍스트 검색 (contains + 퍼지 혼합)
+function searchCatalog(text) {
+  const q = cleanIngName(text.trim()).toLowerCase();
+  if (!q) return [];
+  const scored = CATALOG.map(item => {
+    const fScore = matchScore(q, item.name);
+    const cScore = normTarget(item.name).toLowerCase().includes(q) ? 0.3 : 0;
+    return { item, score: Math.max(fScore, cScore) };
+  }).filter(x => x.score > 0);
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map(x => x.item);
+}
+
+document.getElementById('recipeCalcBtn').addEventListener('click', () => {
+  const text = document.getElementById('recipeInput').value;
+  const errEl = document.getElementById('recipeError');
+  errEl.textContent = '';
+
+  if (!CATALOG.length) {
+    document.getElementById('recipeCatalogWarn').style.display = 'block';
+    return;
+  }
+  document.getElementById('recipeCatalogWarn').style.display = 'none';
+
+  recipeResults = [];
+  for (const line of text.split('\n')) {
+    const parsed = parseRecipeLine(line);
+    if (!parsed) continue;
+    const matches = findBestMatches(parsed.name);
+    recipeResults.push({ parsed, matches, initialMatches: matches, selectedItem: matches[0] || null });
+  }
+
+  if (!recipeResults.length) {
+    errEl.textContent = '파싱된 재료가 없습니다. 형식을 확인하세요.';
+    return;
+  }
+  renderIngCards();
+});
+
+function renderIngCards() {
+  const container = document.getElementById('recipeIngCards');
+  container.innerHTML = '';
+  recipeResults.forEach((_, ri) => {
+    const card = document.createElement('div');
+    card.className = 'ing-card border rounded mb-2';
+    card.id = `ing_card_${ri}`;
+    card.innerHTML = buildCardHtml(ri);
+    container.appendChild(card);
+  });
+  updateRecipeTotal();
+}
+
+function buildCardHtml(ri) {
+  const { parsed, matches, selectedItem } = recipeResults[ri];
+  const cost = selectedItem ? calcIngredientCost(selectedItem, parsed.amount, parsed.unit) : 0;
+  const score = selectedItem ? matchScore(parsed.name, selectedItem.name) : 0;
+  const badgeCls = !selectedItem ? 'bg-danger' : score >= 0.5 ? 'bg-success' : 'bg-warning text-dark';
+  const badgeText = cost > 0 ? `${fmtD(cost)}원` : '미선택';
+
+  return `
+    <div class="p-2 border-bottom d-flex align-items-center" style="background:#f8f9fa;border-radius:4px 4px 0 0">
+      <span class="fw-bold me-2">${parsed.name}</span>
+      <span class="text-muted small me-auto">${parsed.amount}${parsed.unit}</span>
+      <span class="badge ${badgeCls}" id="cost_badge_${ri}">${badgeText}</span>
+    </div>
+    <div class="p-2">
+      <input type="text" class="form-control form-control-sm mb-2" placeholder="🔍 직접 검색 (예: 어묵, 대파...)" data-ri="${ri}">
+      <div id="match_list_${ri}" style="max-height:180px;overflow-y:auto;border:1px solid #dee2e6;border-radius:4px">
+        ${buildMatchListHtml(ri, matches, selectedItem)}
+      </div>
+    </div>`;
+}
+
+function buildMatchListHtml(ri, matches, selectedItem) {
+  if (!matches.length) {
+    return `<div class="p-2 text-muted small text-center">자동 매칭 결과 없음 — 위 검색창에 직접 입력해보세요.</div>`;
+  }
+  const { parsed } = recipeResults[ri];
+  return matches.map((m, mi) => {
+    const isSelected = m === selectedItem;
+    const mCost = calcIngredientCost(m, parsed.amount, parsed.unit);
+    const sc = matchScore(parsed.name, m.name);
+    const dot = sc >= 0.8 ? '<span class="text-success">●</span>' : sc >= 0.5 ? '<span class="text-warning">●</span>' : '<span class="text-danger">●</span>';
+    return `<label class="d-flex align-items-start px-2 py-1 border-bottom match-item-row${isSelected ? ' selected-row' : ''}">
+      <input type="radio" name="match_${ri}" data-ri="${ri}" data-mi="${mi}" class="me-2 mt-1 flex-shrink-0"${isSelected ? ' checked' : ''}>
+      <div class="flex-grow-1 overflow-hidden">
+        <div class="small${isSelected ? ' fw-bold' : ''}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${m.name}">${dot} ${m.name}</div>
+        <div style="font-size:11px;color:#888">${m.unit} | 공급가 ${m.supply_price.toLocaleString()}원</div>
+      </div>
+      <div class="fw-bold small flex-shrink-0 ms-2 text-end" style="min-width:50px">${fmtD(mCost)}원</div>
+    </label>`;
+  }).join('');
+}
+
+// 라디오 선택 (이벤트 위임)
+document.getElementById('recipeIngCards').addEventListener('change', e => {
+  if (!e.target.matches('input[type="radio"][data-ri]')) return;
+  const ri = +e.target.dataset.ri;
+  const mi = +e.target.dataset.mi;
+  const row = recipeResults[ri];
+  row.selectedItem = row.matches[mi];
+
+  // 배지 업데이트
+  const cost = calcIngredientCost(row.selectedItem, row.parsed.amount, row.parsed.unit);
+  const score = matchScore(row.parsed.name, row.selectedItem.name);
+  const badge = document.getElementById(`cost_badge_${ri}`);
+  if (badge) {
+    badge.textContent = `${fmtD(cost)}원`;
+    badge.className = `badge ${score >= 0.5 ? 'bg-success' : 'bg-warning text-dark'}`;
+  }
+  // 선택된 행 하이라이트
+  const list = document.getElementById(`match_list_${ri}`);
+  if (list) {
+    list.querySelectorAll('.match-item-row').forEach(r => r.classList.remove('selected-row'));
+    e.target.closest('.match-item-row')?.classList.add('selected-row');
+  }
+  updateRecipeTotal();
+});
+
+// 검색 입력 (이벤트 위임)
+document.getElementById('recipeIngCards').addEventListener('input', e => {
+  if (!e.target.matches('input[type="text"][data-ri]')) return;
+  const ri = +e.target.dataset.ri;
+  const text = e.target.value;
+  const row = recipeResults[ri];
+  row.matches = text.trim() ? searchCatalog(text) : row.initialMatches;
+  const list = document.getElementById(`match_list_${ri}`);
+  if (list) list.innerHTML = buildMatchListHtml(ri, row.matches, row.selectedItem);
+});
+
+function updateRecipeTotal() {
+  let total = 0;
+  recipeResults.forEach(row => {
+    if (row.selectedItem) total += calcIngredientCost(row.selectedItem, row.parsed.amount, row.parsed.unit);
+  });
+  const sellingPrice = parseFloat(document.getElementById('recipeSellingPrice').value) || 0;
+  const rate = sellingPrice ? (total / sellingPrice * 100) : 0;
+  const bar = document.getElementById('recipeTotalBar');
+  bar.style.display = total > 0 ? 'block' : 'none';
+  document.getElementById('recipeTotalCost').textContent = `${fmtD(total)}원`;
+  document.getElementById('recipeCostRate').textContent = sellingPrice ? `원가율 ${fmtD(rate)}%` : '';
+  document.getElementById('recipeSummary').textContent =
+    `${recipeResults.length}개 재료 / 원가 ${fmtD(total)}원${sellingPrice ? ` / 원가율 ${fmtD(rate)}%` : ''}`;
+}
+
+function saveRecipeAsMenu() {
+  const menuName = document.getElementById('recipeMenuName').value.trim();
+  if (!menuName) {
+    document.getElementById('recipeMenuName').focus();
+    document.getElementById('recipeMenuName').classList.add('is-invalid');
+    setTimeout(() => document.getElementById('recipeMenuName').classList.remove('is-invalid'), 2000);
+    return;
+  }
+
+  const sellingPrice = parseFloat(document.getElementById('recipeSellingPrice').value) || 0;
+  const category = document.getElementById('recipeCategory').value.trim() || '';
+  const selectedRows = recipeResults.filter(r => r.selectedItem);
+
+  if (!selectedRows.length) {
+    showSaveMsg('자재가 선택된 재료가 없습니다.', 'danger');
+    return;
+  }
+
+  // 메뉴 생성
+  const menuId = nextId('menus');
+  DB.menus.push({ id: menuId, name: menuName, category, selling_price: sellingPrice, created_at: now() });
+
+  // 각 재료 → 식자재 등록(중복시 재사용) + 메뉴 컴포넌트 추가
+  for (const row of recipeResults) {
+    if (!row.selectedItem) continue;
+    const { parsed, selectedItem: cat } = row;
+    const { qty: baseQty, baseUnit } = catalogUnitToBase(cat.unit);
+    const ingUnit = baseUnit || 'g';
+
+    // 같은 카탈로그 이름 식자재 재사용
+    let ing = DB.ingredients.find(i => i.name === cat.name);
+    if (!ing) {
+      ing = {
+        id: nextId('ingredients'),
+        name: cat.name,
+        unit: ingUnit,
+        purchase_qty: baseQty || 1,
+        purchase_price: cat.supply_price,
+        vat_included: cat.tax === '과세',
+        supplier: '푸드로직',
+        created_at: now()
+      };
+      DB.ingredients.push(ing);
+    }
+
+    // 레시피 사용량 → ing.unit 기준 환산
+    const recipeBase = toBase(parsed.amount, parsed.unit);
+    const ingMultiplier = UNIT_BASE[ing.unit] ? UNIT_BASE[ing.unit][1] : 1;
+    const compAmount = ingMultiplier ? recipeBase / ingMultiplier : recipeBase;
+
+    DB.menu_components.push({
+      id: nextId('menu_components'),
+      menu_id: menuId,
+      component_type: 'ingredient',
+      component_id: ing.id,
+      amount: compAmount
+    });
+  }
+
+  saveAll();
+  renderDashboard();
+  renderIngredients();
+
+  const skipped = recipeResults.length - selectedRows.length;
+  const msg = `"${menuName}" 저장 완료 (재료 ${selectedRows.length}개${skipped ? `, 미선택 ${skipped}개 제외` : ''})`;
+  showSaveMsg(msg, 'success');
+
+  // 버튼 표시 변경
+  const btn = document.getElementById('recipeSaveBtn');
+  btn.textContent = '✅ 저장됨';
+  btn.disabled = true;
+  setTimeout(() => { btn.textContent = '💾 메뉴 저장'; btn.disabled = false; }, 3000);
+}
+
+function showSaveMsg(text, type) {
+  const el = document.getElementById('recipeSaveMsg');
+  el.textContent = text;
+  el.className = `mt-1 small text-${type}`;
+  el.style.display = 'block';
+  setTimeout(() => { el.style.display = 'none'; }, 4000);
+}
+
+// ══════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════
+loadAll();
+loadCatalog();
+renderDashboard();
+renderIngredients();
+
+// ══════════════════════════════════════════════════
+//  TUTORIAL
+// ══════════════════════════════════════════════════
+const TUTORIAL_STEPS = [
+  {
+    icon: '📦',
+    title: '자재 DB 불러오기',
+    tabId: 'catalog',
+    tabLabel: '자재DB 탭으로',
+    desc: '레시피 원가 계산을 하려면 먼저 식자재 가격 데이터가 필요합니다.<br>자재DB 탭에서 <b>푸드로직 CSV 파일</b>을 업로드하면 19,000개 이상의 식자재 가격이 로드됩니다.',
+    example: null,
+    tip: '💡 CSV 파일은 foodlogic.co.kr에서 다운로드 받을 수 있습니다. 한 번 업로드하면 브라우저에 저장되어 다음에 다시 올리지 않아도 됩니다.'
+  },
+  {
+    icon: '✍️',
+    title: '레시피 계산기에 재료 입력',
+    tabId: 'recipe',
+    tabLabel: '레시피 계산기로',
+    desc: '<b>레시피 계산기</b> 탭에서 메뉴명과 판매가를 입력하고,<br>아래 텍스트창에 재료를 <b>한 줄에 하나씩</b> 입력합니다.',
+    example: '150g 돼지고기 목살\n50g 양파\n12.5g 대파\n11.3g 고추장\n7.5g 간장\n5g 고춧가루',
+    tip: '💡 형식은 자유롭습니다. "150g 돼지고기" 또는 "돼지고기 150g" 모두 인식됩니다.'
+  },
+  {
+    icon: '🔍',
+    title: '원가 계산 실행',
+    tabId: 'recipe',
+    tabLabel: '레시피 계산기로',
+    desc: '재료 입력 후 <b>🔍 원가 계산</b> 버튼을 클릭합니다.<br>각 재료가 자재 DB에서 자동으로 매칭되어 카드 형태로 표시됩니다.',
+    example: null,
+    tip: '💡 자재 DB 로드 없이 계산하면 경고가 표시됩니다. 먼저 자재DB를 불러오세요.'
+  },
+  {
+    icon: '🎯',
+    title: '재료별 식자재 선택',
+    tabId: 'recipe',
+    tabLabel: '레시피 계산기로',
+    desc: '각 재료 카드에서 자재 DB와 매칭된 항목 목록이 표시됩니다.<br>원하는 항목을 <b>라디오 버튼</b>으로 선택하세요. 상단 검색창으로 직접 검색도 가능합니다.',
+    example: null,
+    badges: [
+      { color: '#198754', text: '● 높은 매칭 (80%+)' },
+      { color: '#ffc107', text: '● 중간 매칭 (50%+)' },
+      { color: '#dc3545', text: '● 낮은 매칭' }
+    ],
+    tip: '💡 자동 매칭이 정확하지 않으면 검색창에 직접 품목명을 입력해서 찾아보세요.'
+  },
+  {
+    icon: '💾',
+    title: '메뉴 저장',
+    tabId: null,
+    tabLabel: null,
+    desc: '모든 재료 선택이 끝나면 하단 합계바의 <b>💾 메뉴 저장</b> 버튼을 클릭합니다.<br>저장된 메뉴는 <b>대시보드</b>에서 원가율과 이익을 확인할 수 있습니다.',
+    example: null,
+    tip: '✅ 완료! 저장된 메뉴는 메뉴 탭에서 재료 구성을 수정하거나 대시보드에서 원가율을 모니터링할 수 있습니다.'
+  }
+];
+
+let tutCurrentStep = 0;
+
+function openTutorial() {
+  tutCurrentStep = 0;
+  renderTutStep();
+  new bootstrap.Modal(document.getElementById('tutorialModal')).show();
+}
+
+function tutNav(dir) {
+  const next = tutCurrentStep + dir;
+  if (next < 0 || next >= TUTORIAL_STEPS.length) return;
+  tutCurrentStep = next;
+  renderTutStep();
+}
+
+function renderTutStep() {
+  const s = TUTORIAL_STEPS[tutCurrentStep];
+  const total = TUTORIAL_STEPS.length;
+  const cur = tutCurrentStep;
+
+  // 점 표시
+  document.getElementById('tutDots').innerHTML = TUTORIAL_STEPS.map((_, i) =>
+    `<div class="tut-step-dot${i === cur ? ' active' : i < cur ? ' done' : ''}"></div>`
+  ).join('');
+  document.getElementById('tutStepLabel').textContent = `${cur + 1} / ${total}`;
+
+  // 이전/다음 버튼
+  document.getElementById('tutPrevBtn').disabled = cur === 0;
+  const nextBtn = document.getElementById('tutNextBtn');
+  if (cur === total - 1) {
+    nextBtn.textContent = '닫기';
+    nextBtn.onclick = () => bootstrap.Modal.getInstance(document.getElementById('tutorialModal')).hide();
+  } else {
+    nextBtn.textContent = '다음 →';
+    nextBtn.onclick = () => tutNav(1);
+  }
+
+  // 내용
+  let html = `
+    <div class="text-center mb-3">
+      <div class="tut-icon-box">${s.icon}</div>
+      <h5 class="fw-bold">${cur + 1}단계: ${s.title}</h5>
+    </div>
+    <p class="mb-3">${s.desc}</p>`;
+
+  if (s.example) {
+    html += `<div class="tut-example mb-3">${s.example.replace(/\n/g, '<br>')}</div>`;
+  }
+
+  if (s.badges) {
+    html += `<div class="tut-badge-row mb-3">` +
+      s.badges.map(b => `<span style="background:${b.color}20;color:${b.color};border:1px solid ${b.color}40">${b.text}</span>`).join('') +
+      `</div>`;
+  }
+
+  if (s.tip) {
+    html += `<div class="tut-tip">${s.tip}</div>`;
+  }
+
+  if (s.tabId) {
+    html += `<div class="mt-3 text-center">
+      <button class="btn btn-outline-primary btn-sm" onclick="tutGoTab('${s.tabId}')">
+        🔗 ${s.tabLabel}
+      </button>
+    </div>`;
+  }
+
+  document.getElementById('tutContent').innerHTML = html;
+}
+
+function tutGoTab(tabId) {
+  bootstrap.Modal.getInstance(document.getElementById('tutorialModal')).hide();
+  const tab = document.querySelector(`[href="#${tabId}"]`);
+  if (tab) new bootstrap.Tab(tab).show();
+}
+</script>
+</body>
+</html>
